@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The settings "Developer" line comes from the `ledger_app.toml` `[metadata]` `author`
 - CI builds and unit tests use the CMake build system
 
+### Removed
+
+- Legacy `Makefile`, replaced by the CMake build system
+
 ## [2.4.0] - 2026-11-09
 
 ### Added
