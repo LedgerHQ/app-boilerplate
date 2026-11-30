@@ -35,8 +35,10 @@ ledger_unit_tests_add_test(
 ledger_unit_tests_add_test(
     NAME          test_nbgl_display_transaction
     SOURCES       ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui/nbgl_display_transaction.c
+                  ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/utils.c
     MOCK_HEADERS  ${LEDGER_SDK_ROOT}/lib_nbgl/include/nbgl_use_case.h
                   ${LEDGER_SDK_ROOT}/lib_standard_app/format.h
+                  ${LEDGER_SDK_ROOT}/include/os_utils.h
     INCLUDE_DIRS  ${UT_INCLUDE_DIRS_SDK} ${UT_INCLUDE_DIRS}
     COMPILE_DEFS  ${UT_COMPILE_DEFS_SDK}
 )
@@ -86,6 +88,7 @@ ledger_unit_tests_add_test(
 ledger_unit_tests_add_test(
     NAME           test_utils
     SOURCES        ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/utils.c
+    MOCK_HEADERS   ${LEDGER_SDK_ROOT}/include/os_utils.h
     INCLUDE_DIRS   ${UT_INCLUDE_DIRS_SDK} ${UT_INCLUDE_DIRS}
     COMPILE_DEFS   ${UT_COMPILE_DEFS_SDK}
 )
@@ -161,13 +164,25 @@ ledger_unit_tests_add_test(
 )
 
 ledger_unit_tests_add_test(
-    NAME           test_tx_parser_unity
+    NAME           test_tx_serialize_error
+    SOURCES        ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/serialize.c
+    MOCK_HEADERS   ${LEDGER_SDK_ROOT}/lib_standard_app/write.h
+                   ${LEDGER_SDK_ROOT}/lib_standard_app/varint.h
+    INCLUDE_DIRS   ${UT_INCLUDE_DIRS_SDK} ${UT_INCLUDE_DIRS}
+    COMPILE_DEFS   ${UT_COMPILE_DEFS_SDK}
+)
+
+ledger_unit_tests_add_test(
+    NAME           test_tx_parser
     SOURCES        ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/deserialize.c
                    ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/serialize.c
-    MOCK_HEADERS   ${LEDGER_SDK_ROOT}/lib_standard_app/buffer.h
-                   ${LEDGER_SDK_ROOT}/lib_standard_app/write.h
-                   ${LEDGER_SDK_ROOT}/lib_standard_app/varint.h
-                   ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/utils.h
+                   ${CMAKE_CURRENT_SOURCE_DIR}/../src/transaction/utils.c
+                   ${LEDGER_SDK_ROOT}/lib_standard_app/buffer.c
+                   ${LEDGER_SDK_ROOT}/lib_standard_app/bip32.c
+                   ${LEDGER_SDK_ROOT}/lib_standard_app/read.c
+                   ${LEDGER_SDK_ROOT}/lib_standard_app/varint.c
+                   ${LEDGER_SDK_ROOT}/lib_standard_app/write.c
+    MOCK_HEADERS   ${LEDGER_SDK_ROOT}/include/os_utils.h
     INCLUDE_DIRS   ${UT_INCLUDE_DIRS_SDK} ${UT_INCLUDE_DIRS}
     COMPILE_DEFS   ${UT_COMPILE_DEFS_SDK}
 )

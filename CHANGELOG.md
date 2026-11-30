@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The settings "Developer" line comes from the `ledger_app.toml` `[metadata]` `author`
 - CI builds and unit tests use the CMake build system
+- README build and load instructions use the CMake presets
+- Functional tests read the app version from the `CMakeLists.txt` `project()` `VERSION`
 
 ### Removed
 

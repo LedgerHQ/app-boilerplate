@@ -10,7 +10,7 @@ support_url = "https://support.ledger.com"
 compatible_wallets = ["Ledger Wallet"]
 
 # use_cases are named sets of compilation flags that Ledger tools can branch on to ease developer experience
-# - The application makefile allows `make <use_case_name>`
+# - With CMake, the flags are passed as cache variables: `cmake --preset <device> -DDEBUG=1`
 # - The Ledger VSCode extension offers use_cases compilation in the UI
 # The production deployment pipeline will not use these use_cases; they are only for development and testing.
 [use_cases]

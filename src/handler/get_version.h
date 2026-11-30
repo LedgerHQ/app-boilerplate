@@ -4,7 +4,7 @@
  * Handler gor GET_VERSION command. Send APDU response with version
  * of the application.
  *
- * @see MAJOR_VERSION, MINOR_VERSION and PATCH_VERSION in Makefile.
+ * @see MAJOR_VERSION, MINOR_VERSION and PATCH_VERSION, from the project() VERSION in CMakeLists.txt.
  *
  * @return zero or positive integer if success, negative integer otherwise.
  *

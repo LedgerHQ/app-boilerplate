@@ -11,3 +11,4 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     with:
       app_ref_name: ${{ github.ref_name }}
+      use_cmake: true
