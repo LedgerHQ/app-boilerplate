@@ -6,7 +6,7 @@
 #define CLA 0xE0
 
 /**
- * Length of APPNAME variable in the Makefile.
+ * Length of APPNAME, the ledger_app() NAME in CMakeLists.txt.
  */
 #define APPNAME_LEN (sizeof(APPNAME) - 1)
 

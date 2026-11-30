@@ -87,22 +87,15 @@ If you prefer using a terminal to perform the steps manually, you can use the gu
 
 Setup a compilation environment by following the [shell with docker approach](#with-a-terminal).
 
-From inside the container, use the following command to build the app :
+From inside the container, use the following commands to build the app :
 
 ```shell
-make DEBUG=1  # compile optionally with PRINTF
+cmake --preset nanos2 -DDEBUG=1  # configure, optionally with PRINTF
+cmake --build build/nanos2       # build into build/nanos2/bin/
 ```
 
-You can choose which device to compile and load for by setting the `BOLOS_SDK` environment variable
-to the following values :
-
-* `BOLOS_SDK=$NANOX_SDK`
-* `BOLOS_SDK=$NANOSP_SDK`
-* `BOLOS_SDK=$STAX_SDK`
-* `BOLOS_SDK=$FLEX_SDK`
-* `BOLOS_SDK=$APEX_SDK`
-
-By default this variable is set to build/load for Nano S+.
+The device is selected by the preset name, one of `nanox`, `nanos2`, `stax`, `flex` and `apex_p`.
+The binaries are written to `build/<device>/bin/`.
 
 ### Loading on a physical device
 
@@ -127,11 +120,10 @@ for the device you want, run the following command :
 
 ```shell
 # Run this command from the app-builder container terminal.
-make load    # load the app on a Nano S+ by default
+cmake --build build/nanos2 --target load    # load the app built for Nano S+
 ```
 
-[Setting the BOLOS_SDK environment variable](#compilation-and-load) will allow you to load on whichever supported
-device you want.
+Replace `nanos2` with the [preset](#compilation) of the device you want to load on.
 
 #### macOS / Windows (with PowerShell)
 
@@ -156,7 +148,7 @@ Enter the Python virtual environment
 # Install Ledgerblue (tool to load the app)
 python3 -m pip install ledgerblue
 # Load the app.
-python3 -m ledgerblue.runScript --scp --fileName bin/app.apdu --elfFile bin/app.elf
+python3 -m ledgerblue.runScript --scp --fileName build/<device>/bin/app.apdu --elfFile build/<device>/bin/app.elf
 ```
 
 ## Test
