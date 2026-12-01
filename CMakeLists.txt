@@ -19,7 +19,7 @@
 cmake_minimum_required(VERSION ${LEDGER_CMAKE_MINIMUM_VERSION})
 
 # Application version
-project(app-boilerplate VERSION 2.5.0 LANGUAGES C)
+project(app-boilerplate VERSION 2.6.0 LANGUAGES C)
 
 include($ENV{BOLOS_SDK}/cmake/LedgerApp.cmake)
 

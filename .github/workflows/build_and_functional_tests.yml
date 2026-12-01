@@ -34,6 +34,7 @@ jobs:
     with:
       upload_app_binaries_artifact: "app_boilerplate_binaries"
       use_cmake: true
+      sdk_reference: "API_LEVEL_27"
 
   tests_standalone:
     name: Run standalone ragger tests using the reusable workflow
