@@ -30,9 +30,6 @@ ledger_app(
     # Application name
     NAME        "Boilerplate"
 
-    # Application copyright, displayed in the settings
-    COPYRIGHT   "(c) 2026 Ledger SAS"
-
     # Application variants, selected with -DCOIN=<variant>
     VARIANT_PARAM COIN
     VARIANTS      BOL
