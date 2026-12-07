@@ -59,9 +59,7 @@ typedef struct {
  * Structure for transaction information context.
  */
 typedef struct {
-    uint8_t raw_tx[MAX_TRANSACTION_LEN];  /// raw transaction serialized
-    size_t raw_tx_len;                    /// length of raw transaction
-    transaction_t transaction;            /// structured transaction
+    transaction_t transaction;  /// structured transaction, points into the APDU payload
 
     // Token related
     bool is_token_tx;         /// flag to indicate if this is a token transaction

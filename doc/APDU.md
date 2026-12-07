@@ -29,3 +29,12 @@ in the industry.
 | --- | --- | --- |
 | RData | var | Response data (can be empty) |
 | SW | 2 | Status word containing command processing status (e.g. `0x9000` for success) |
+
+## Split reception
+
+Data longer than 255 bytes is sent in several APDUs with the same INS:
+
+- P1: chunk index, `0x00` for the first chunk (it resets the reception)
+- P2: `0x80` if more chunks follow, `0x00` for the last one
+
+Each chunk is acknowledged with `0x9000`. The dispatcher concatenates them and calls the handler once with the whole data.

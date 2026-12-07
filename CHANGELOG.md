@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-07
+
+### Changed
+
+- Split reception (APDUs chunked with P1 index and P2 more flag) is handled by the dispatcher, which calls the handler once with the whole data
+- The `SIGN BOILERPLATE TRANSACTION` and `SIGN BOILERPLATE TOKEN TRANSACTION` input data can be split at any byte, the BIP32 path no longer has to fit in the first chunk
+
 ## [2.5.0] - 2026-11-27
 
 ### Added

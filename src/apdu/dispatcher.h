@@ -15,10 +15,6 @@
  * Parameter 1 for first APDU number.
  */
 #define P1_START 0x00
-/**
- * Parameter 1 for maximum APDU number.
- */
-#define P1_MAX 0x03
 
 /**
  * Dispatch APDU command received to the right handler.
