@@ -1,10 +1,10 @@
 /*
  * Unit tests for src/handler/sign_tx.c (HAVE_SWAP build).
  *
- * handler_sign_tx() accumulates APDU chunks then parses, hashes and routes the
- * transaction to the right review screen (or to the swap bypass). Every
- * dependency is a CMock mock (set up as a _Stub driven by control globals):
- *   buffer (read_u8 / read_bip32_path / move), io_send_response_buffers,
+ * handler_sign_tx() receives the reassembled payload, then parses, hashes and
+ * routes the transaction to the right review screen (or to the swap bypass).
+ * Every dependency is a CMock mock (set up as a _Stub driven by control globals):
+ *   buffer (read_u8 / read_bip32_path), io_send_response_buffers,
  *   transaction_deserialize, get_token_info, cx_keccak_256_hash_iovec,
  *   validate_transaction, ui_display_{transaction,blind_signed,token},
  *   swap_check_validity, send_swap_error_simple, os_sched_exit.
@@ -41,7 +41,7 @@ volatile bool G_called_from_swap;
 volatile bool G_swap_response_ready;
 
 // ---- control knobs / captures ----
-static bool g_read_u8_ret, g_read_path_ret, g_buffer_move_ret;
+static bool g_read_u8_ret, g_read_path_ret;
 static parser_status_e g_deser_status;
 static const char *g_deser_memo;
 static uint64_t g_deser_memo_len;
@@ -69,13 +69,6 @@ static bool read_path_cb(buffer_t *b, uint32_t *o, size_t l, int n) {
     (void) l;
     (void) n;
     return g_read_path_ret;
-}
-static bool buffer_move_cb(buffer_t *b, uint8_t *o, size_t l, int n) {
-    (void) b;
-    (void) o;
-    (void) l;
-    (void) n;
-    return g_buffer_move_ret;
 }
 static parser_status_e deser_cb(buffer_t *b, transaction_t *tx, bool is_token, int n) {
     (void) b;
@@ -171,7 +164,6 @@ void setUp(void) {
 
     buffer_read_u8_Stub(read_u8_cb);
     buffer_read_bip32_path_Stub(read_path_cb);
-    buffer_move_Stub(buffer_move_cb);
     transaction_deserialize_Stub(deser_cb);
     cx_keccak_256_hash_iovec_Stub(keccak_cb);
     validate_transaction_Stub(validate_cb);
@@ -189,7 +181,6 @@ void setUp(void) {
 
     g_read_u8_ret = true;
     g_read_path_ret = true;
-    g_buffer_move_ret = true;
     g_deser_status = PARSING_OK;
     set_memo("hello", 5);
     g_get_token_info_ret = true;
@@ -233,139 +224,94 @@ static buffer_t make_cdata(void) {
 }
 
 // =========================================================================
-// chunk 0: init transaction context
+// BIP32 path parsing
 // =========================================================================
 
-void test_chunk0_success(void) {
-    buffer_t cdata = make_cdata();
-    TEST_ASSERT_EQUAL(SWO_SUCCESS, handler_sign_tx(&cdata, 0, true, false));
-}
-
-void test_chunk0_bad_path_len(void) {
+void test_bad_path_len(void) {
     buffer_t cdata = make_cdata();
     g_read_u8_ret = false;
-    TEST_ASSERT_EQUAL(SWO_WRONG_DATA_LENGTH, handler_sign_tx(&cdata, 0, true, false));
+    TEST_ASSERT_EQUAL(SWO_WRONG_DATA_LENGTH, handler_sign_tx(&cdata, false));
 }
 
-void test_chunk0_bad_path(void) {
+void test_bad_path(void) {
     buffer_t cdata = make_cdata();
     g_read_path_ret = false;
-    TEST_ASSERT_EQUAL(SWO_WRONG_DATA_LENGTH, handler_sign_tx(&cdata, 0, true, false));
+    TEST_ASSERT_EQUAL(SWO_WRONG_DATA_LENGTH, handler_sign_tx(&cdata, false));
 }
 
 // =========================================================================
-// chunk > 0: accumulation
-// =========================================================================
-
-void test_accumulate_wrong_req_type(void) {
-    buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_ADDRESS;  // expected CONFIRM_TRANSACTION
-    TEST_ASSERT_EQUAL(SWO_CONDITIONS_NOT_SATISFIED, handler_sign_tx(&cdata, 1, true, false));
-}
-
-void test_accumulate_overflow(void) {
-    buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
-    G_context.tx_info.raw_tx_len = sizeof(G_context.tx_info.raw_tx);  // no room left
-    TEST_ASSERT_EQUAL(SWO_WRONG_DATA_LENGTH, handler_sign_tx(&cdata, 1, true, false));
-}
-
-void test_accumulate_buffer_move_failure(void) {
-    buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
-    g_buffer_move_ret = false;
-    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, 1, true, false));
-}
-
-void test_accumulate_more_chunks(void) {
-    buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
-    TEST_ASSERT_EQUAL(SWO_SUCCESS, handler_sign_tx(&cdata, 1, true, false));  // more = true
-}
-
-// =========================================================================
-// last chunk: process_transaction failures
+// process_transaction failures
 // =========================================================================
 
 void test_process_deserialize_failure(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     g_deser_status = WRONG_LENGTH_ERROR;
-    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, 1, false, false));
+    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, false));
 }
 
 void test_process_token_not_found(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TOKEN_TRANSACTION;
     g_get_token_info_ret = false;
-    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, 1, false, true));
+    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, true));
 }
 
 void test_process_hash_failure(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     g_keccak_ret = (cx_err_t) 1;  // != CX_OK
-    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, 1, false, false));
+    TEST_ASSERT_EQUAL(SWO_INCORRECT_DATA, handler_sign_tx(&cdata, false));
 }
 
 // =========================================================================
-// last chunk: review screen routing
+// review screen routing
 // =========================================================================
 
 void test_display_standard(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     set_memo("hello", 5);
-    handler_sign_tx(&cdata, 1, false, false);
+    handler_sign_tx(&cdata, false);
     TEST_ASSERT_EQUAL(DISP_STD, g_display);
 }
 
 void test_display_blind_sign(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     set_memo("Blind-sign", 10);
-    handler_sign_tx(&cdata, 1, false, false);
+    handler_sign_tx(&cdata, false);
     TEST_ASSERT_EQUAL(DISP_BLIND, g_display);
 }
 
 void test_display_blind_sign_memo_not_nul_terminated(void) {
     static const uint8_t memo[] = {'B', 'l', 'i', 'n', 'd', '-', 's', 'i', 'g', 'n', 'X'};
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     set_memo((const char *) memo, 10);
-    handler_sign_tx(&cdata, 1, false, false);
+    handler_sign_tx(&cdata, false);
     TEST_ASSERT_EQUAL(DISP_BLIND, g_display);
 }
 
 void test_display_blind_sign_memo_longer(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     set_memo("Blind-signX", 11);
-    handler_sign_tx(&cdata, 1, false, false);
+    handler_sign_tx(&cdata, false);
     TEST_ASSERT_EQUAL(DISP_STD, g_display);
 }
 
 void test_display_blind_sign_memo_same_length(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     set_memo("blind-sign", 10);
-    handler_sign_tx(&cdata, 1, false, false);
+    handler_sign_tx(&cdata, false);
     TEST_ASSERT_EQUAL(DISP_STD, g_display);
 }
 
 void test_display_blind_sign_memo_prefix(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     set_memo("Blind-sign", 5);
-    handler_sign_tx(&cdata, 1, false, false);
+    handler_sign_tx(&cdata, false);
     TEST_ASSERT_EQUAL(DISP_STD, g_display);
 }
 
 void test_display_token(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TOKEN_TRANSACTION;
     set_memo("hello", 5);
-    handler_sign_tx(&cdata, 1, false, true);
+    handler_sign_tx(&cdata, true);
     TEST_ASSERT_EQUAL(DISP_TOKEN, g_display);
 }
 
@@ -375,12 +321,11 @@ void test_display_token(void) {
 
 void test_swap_process_error_sends_swap_error(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     G_called_from_swap = true;
     g_deser_status = WRONG_LENGTH_ERROR;  // process fails
 
     if (setjmp(g_exit_jmp) == 0) {
-        handler_sign_tx(&cdata, 1, false, false);
+        handler_sign_tx(&cdata, false);
         TEST_FAIL_MESSAGE("expected send_swap_error_simple exit");
     }
     TEST_ASSERT_TRUE(g_swap_error_called);
@@ -388,13 +333,12 @@ void test_swap_process_error_sends_swap_error(void) {
 
 void test_swap_valid_signs_and_exits(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     G_called_from_swap = true;
     G_swap_response_ready = false;
     g_swap_check_ret = true;
     g_sched_exit_longjmp = false;  // let os_sched_exit return (cover trailing return 0)
 
-    int ret = handler_sign_tx(&cdata, 1, false, false);
+    int ret = handler_sign_tx(&cdata, false);
 
     TEST_ASSERT_TRUE(g_validate_called);
     TEST_ASSERT_TRUE(g_validate_choice);
@@ -403,12 +347,11 @@ void test_swap_valid_signs_and_exits(void) {
 
 void test_swap_double_sign_guard(void) {
     buffer_t cdata = make_cdata();
-    G_context.req_type = CONFIRM_TRANSACTION;
     G_called_from_swap = true;
     G_swap_response_ready = true;  // already signed once -> safety exit
 
     if (setjmp(g_exit_jmp) == 0) {
-        handler_sign_tx(&cdata, 1, false, false);
+        handler_sign_tx(&cdata, false);
         TEST_FAIL_MESSAGE("expected os_sched_exit on double-sign guard");
     }
     TEST_ASSERT_FALSE(g_validate_called);  // never reached signing
@@ -417,14 +360,8 @@ void test_swap_double_sign_guard(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(test_chunk0_success);
-    RUN_TEST(test_chunk0_bad_path_len);
-    RUN_TEST(test_chunk0_bad_path);
-
-    RUN_TEST(test_accumulate_wrong_req_type);
-    RUN_TEST(test_accumulate_overflow);
-    RUN_TEST(test_accumulate_buffer_move_failure);
-    RUN_TEST(test_accumulate_more_chunks);
+    RUN_TEST(test_bad_path_len);
+    RUN_TEST(test_bad_path);
 
     RUN_TEST(test_process_deserialize_failure);
     RUN_TEST(test_process_token_not_found);

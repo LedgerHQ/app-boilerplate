@@ -61,7 +61,8 @@ The address can be optionally checked on the device before being returned.
 
 This command signs a Boilerplate transaction after having the user validate the transactions parameters.
 
-The input data is the RLP encoded transaction streamed to the device in 255 bytes maximum data chunks.
+The input data is the BIP32 path followed by the serialized transaction, streamed to the device in 255 bytes maximum data chunks
+(see [split reception](doc/APDU.md#split-reception)).
 
 #### Coding
 
@@ -73,11 +74,10 @@ The input data is the RLP encoded transaction streamed to the device in 255 byte
 
 **P1 - Chunk index:**
 
-- `0x00`: First chunk (contains BIP32 path)
+- `0x00`: First chunk
 - `0x01`: Second chunk
-- `0x02`: Third chunk
 - ...
-- `0xFF`: Maximum chunk index
+- incremented by one for each chunk
 
 **P2 - More chunks flag:**
 
@@ -88,7 +88,7 @@ The input data is the RLP encoded transaction streamed to the device in 255 byte
 
 ###### Example 1: Single APDU (small transaction)
 
-When the entire transaction (including BIP32 path) fits in one APDU:
+When the whole input data fits in one APDU:
 
 ```console
 P1:   00  (first chunk)
@@ -97,13 +97,13 @@ P2:   00  (last chunk, no more data)
 
 ###### Example 2: Three APDUs (large transaction)
 
-When transaction data requires chunking across multiple APDUs:
+When the input data requires chunking across multiple APDUs (it can be split at any byte):
 
 *First APDU (P1=0x00, P2=0x80):*
 *Second APDU (P1=0x01, P2=0x80):*
 *Third APDU (P1=0x02, P2=0x00):*
 
-##### `Input data (first transaction data block)`
+##### `Input data`
 
 | Description                                               | Length   |
 | ---                                                       | ---      |
@@ -111,12 +111,7 @@ When transaction data requires chunking across multiple APDUs:
 | First derivation index (big endian)                       | 4        |
 | ...                                                       | 4        |
 | Last derivation index (big endian)                        | 4        |
-
-##### `Input data (other transaction data block)`
-
-| Description                                          | Length   |
-| ---                                                  | ---      |
-| Transaction chunk                                    | variable |
+| Transaction                                               | variable |
 
 ##### `Output data`
 
@@ -147,11 +142,10 @@ The tokens and the token transaction format are made up for showcase purposes.
 
 **P1 - Chunk index:**
 
-- `0x00`: First chunk (contains BIP32 path)
+- `0x00`: First chunk
 - `0x01`: Second chunk
-- `0x02`: Third chunk
 - ...
-- `0xFF`: Maximum chunk index
+- incremented by one for each chunk
 
 **P2 - More chunks flag:**
 
@@ -162,7 +156,7 @@ The tokens and the token transaction format are made up for showcase purposes.
 
 ###### Example 1: Single APDU (small transaction)
 
-When the entire transaction (including BIP32 path) fits in one APDU:
+When the whole input data fits in one APDU:
 
 ```console
 P1:   00  (first chunk)
@@ -171,13 +165,13 @@ P2:   00  (last chunk, no more data)
 
 ###### Example 2: Three APDUs (large transaction)
 
-When transaction data requires chunking across multiple APDUs:
+When the input data requires chunking across multiple APDUs (it can be split at any byte):
 
 *First APDU (P1=0x00, P2=0x80):*
 *Second APDU (P1=0x01, P2=0x80):*
 *Third APDU (P1=0x02, P2=0x00):*
 
-##### `Input data (first transaction data block)`
+##### `Input data`
 
 | Description                                               | Length   |
 | ---                                                       | ---      |
@@ -185,12 +179,7 @@ When transaction data requires chunking across multiple APDUs:
 | First derivation index (big endian)                       | 4        |
 | ...                                                       | 4        |
 | Last derivation index (big endian)                        | 4        |
-
-##### `Input data (other transaction data block)`
-
-| Description                                          | Length   |
-| ---                                                  | ---      |
-| Token transaction chunk (includes 32-byte token address) | variable |
+| Token transaction (includes 32-byte token address)        | variable |
 
 ##### `Transaction format`
 

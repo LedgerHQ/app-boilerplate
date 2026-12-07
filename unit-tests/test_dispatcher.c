@@ -68,9 +68,8 @@ void tearDown(void) {
 
 // Captures of the arguments forwarded to the get_public_key / sign_tx handlers.
 static bool g_gpk_display;
-static uint8_t g_sign_chunk;
-static bool g_sign_more;
 static bool g_sign_is_token;
+static size_t g_sign_len;
 
 static int gpk_cb(buffer_t *cdata, bool display, int cmock_num_calls) {
     (void) cdata;
@@ -79,11 +78,9 @@ static int gpk_cb(buffer_t *cdata, bool display, int cmock_num_calls) {
     return HANDLER_RET;
 }
 
-static int sign_cb(buffer_t *cdata, uint8_t chunk, bool more, bool is_token, int cmock_num_calls) {
-    (void) cdata;
+static int sign_cb(buffer_t *cdata, bool is_token, int cmock_num_calls) {
     (void) cmock_num_calls;
-    g_sign_chunk = chunk;
-    g_sign_more = more;
+    g_sign_len = cdata->size;
     g_sign_is_token = is_token;
     return HANDLER_RET;
 }
@@ -198,38 +195,47 @@ void test_get_public_key(void) {
 void test_sign_tx(void) {
     handler_sign_tx_AddCallback(sign_cb);
 
-    // First chunk: p1 == P1_START with P2_MORE -> more = true, not a token tx.
+    // Chunks are acknowledged, then the handler gets the whole payload.
     command_t first =
         {.cla = CLA, .ins = SIGN_TX, .p1 = P1_START, .p2 = P2_MORE, .lc = 4, .data = g_data};
-    handler_sign_tx_ExpectAnyArgsAndReturn(HANDLER_RET);
-    TEST_ASSERT_EQUAL(HANDLER_RET, apdu_dispatcher(&first));
-    TEST_ASSERT_EQUAL(P1_START, g_sign_chunk);
-    TEST_ASSERT_TRUE(g_sign_more);
-    TEST_ASSERT_FALSE(g_sign_is_token);
+    EXPECT_SEND_SW(SWO_SUCCESS);
+    TEST_ASSERT_EQUAL(SWO_SUCCESS, apdu_dispatcher(&first));
 
-    // Last chunk: p1 = 1 with P2_LAST -> more = false.
     command_t last = {.cla = CLA, .ins = SIGN_TX, .p1 = 1, .p2 = P2_LAST, .lc = 4, .data = g_data};
     handler_sign_tx_ExpectAnyArgsAndReturn(HANDLER_RET);
     TEST_ASSERT_EQUAL(HANDLER_RET, apdu_dispatcher(&last));
-    TEST_ASSERT_EQUAL(1, g_sign_chunk);
-    TEST_ASSERT_FALSE(g_sign_more);
+    TEST_ASSERT_EQUAL(8, g_sign_len);
+    TEST_ASSERT_FALSE(g_sign_is_token);
 
-    // p1 == P1_START but not P2_MORE -> rejected.
-    command_t start_not_more =
+    // Single chunk.
+    command_t single =
         {.cla = CLA, .ins = SIGN_TX, .p1 = P1_START, .p2 = P2_LAST, .lc = 4, .data = g_data};
-    EXPECT_SEND_SW(SWO_INCORRECT_P1_P2);
-    TEST_ASSERT_EQUAL(SWO_INCORRECT_P1_P2, apdu_dispatcher(&start_not_more));
+    handler_sign_tx_ExpectAnyArgsAndReturn(HANDLER_RET);
+    TEST_ASSERT_EQUAL(HANDLER_RET, apdu_dispatcher(&single));
+    TEST_ASSERT_EQUAL(4, g_sign_len);
 
-    // p1 > P1_MAX -> rejected.
-    command_t p1_too_big =
-        {.cla = CLA, .ins = SIGN_TX, .p1 = P1_MAX + 1, .p2 = P2_MORE, .lc = 4, .data = g_data};
-    EXPECT_SEND_SW(SWO_INCORRECT_P1_P2);
-    TEST_ASSERT_EQUAL(SWO_INCORRECT_P1_P2, apdu_dispatcher(&p1_too_big));
+    // Continuation of another INS -> rejected.
+    command_t other_ins =
+        {.cla = CLA, .ins = SIGN_TOKEN_TX, .p1 = 1, .p2 = P2_LAST, .lc = 4, .data = g_data};
+    EXPECT_SEND_SW(SWO_CONDITIONS_NOT_SATISFIED);
+    TEST_ASSERT_EQUAL(SWO_CONDITIONS_NOT_SATISFIED, apdu_dispatcher(&other_ins));
 
     // p2 neither P2_LAST nor P2_MORE -> rejected.
     command_t bad_p2 = {.cla = CLA, .ins = SIGN_TX, .p1 = 1, .p2 = 0x01, .lc = 4, .data = g_data};
     EXPECT_SEND_SW(SWO_INCORRECT_P1_P2);
     TEST_ASSERT_EQUAL(SWO_INCORRECT_P1_P2, apdu_dispatcher(&bad_p2));
+
+    // Overflow -> rejected.
+    static uint8_t big[255];
+    command_t chunk =
+        {.cla = CLA, .ins = SIGN_TX, .p1 = P1_START, .p2 = P2_MORE, .lc = 255, .data = big};
+    for (int i = 0; i < 2; i++) {
+        EXPECT_SEND_SW(SWO_SUCCESS);
+        apdu_dispatcher(&chunk);
+        chunk.p1++;
+    }
+    EXPECT_SEND_SW(SWO_WRONG_DATA_LENGTH);
+    TEST_ASSERT_EQUAL(SWO_WRONG_DATA_LENGTH, apdu_dispatcher(&chunk));
 
     // Missing data.
     command_t no_data =
@@ -246,7 +252,7 @@ void test_sign_token_tx(void) {
     handler_sign_tx_AddCallback(sign_cb);
 
     command_t token =
-        {.cla = CLA, .ins = SIGN_TOKEN_TX, .p1 = P1_START, .p2 = P2_MORE, .lc = 4, .data = g_data};
+        {.cla = CLA, .ins = SIGN_TOKEN_TX, .p1 = P1_START, .p2 = P2_LAST, .lc = 4, .data = g_data};
     handler_sign_tx_ExpectAnyArgsAndReturn(HANDLER_RET);
     TEST_ASSERT_EQUAL(HANDLER_RET, apdu_dispatcher(&token));
     TEST_ASSERT_TRUE(g_sign_is_token);

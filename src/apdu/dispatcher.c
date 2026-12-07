@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <string.h>
 
 #include "buffer.h"
 #include "io.h"
@@ -32,6 +33,35 @@
 #include "get_public_key.h"
 #include "sign_tx.h"
 #include "provide_token_info.h"
+
+static struct {
+    uint8_t data[1 + 4 * MAX_BIP32_PATH + MAX_TRANSACTION_LEN];
+    size_t len;
+    uint8_t ins;
+} G_chunks;
+
+// Sets buf once the last chunk is received
+static uint16_t reassemble(const command_t *cmd, buffer_t *buf) {
+    if (cmd->p2 != P2_LAST && cmd->p2 != P2_MORE) {
+        return SWO_INCORRECT_P1_P2;
+    }
+    if (cmd->p1 == P1_START) {
+        G_chunks.len = 0;
+        G_chunks.ins = cmd->ins;
+    } else if (cmd->ins != G_chunks.ins) {
+        return SWO_CONDITIONS_NOT_SATISFIED;
+    }
+    if (cmd->lc > sizeof(G_chunks.data) - G_chunks.len) {
+        return SWO_WRONG_DATA_LENGTH;
+    }
+    memcpy(G_chunks.data + G_chunks.len, cmd->data, cmd->lc);
+    G_chunks.len += cmd->lc;
+    if (cmd->p2 == P2_LAST) {
+        buf->ptr = G_chunks.data;
+        buf->size = G_chunks.len;
+    }
+    return SWO_SUCCESS;
+}
 
 int apdu_dispatcher(const command_t *cmd) {
     LEDGER_ASSERT(cmd != NULL, "NULL cmd");
@@ -73,29 +103,18 @@ int apdu_dispatcher(const command_t *cmd) {
             return handler_get_public_key(&buf, (bool) cmd->p1);
 
         case SIGN_TX:
-        case SIGN_TOKEN_TX:
-            // Common handler for both SIGN_TX and SIGN_TOKEN_TX, the content is very similar
-            PRINTF("APDU_DISPATCHER: %d\n", cmd->ins);
-            if ((cmd->p1 == P1_START && cmd->p2 != P2_MORE) ||  //
-                cmd->p1 > P1_MAX ||                             //
-                (cmd->p2 != P2_LAST && cmd->p2 != P2_MORE)) {
-                return io_send_sw(SWO_INCORRECT_P1_P2);
-            }
-
+        case SIGN_TOKEN_TX: {
             if (!cmd->data) {
                 return io_send_sw(SWO_WRONG_DATA_LENGTH);
             }
 
-            buf.ptr = cmd->data;
-            buf.size = cmd->lc;
-            buf.offset = 0;
+            uint16_t sw = reassemble(cmd, &buf);
+            if (!buf.ptr) {
+                return io_send_sw(sw);
+            }
 
-            // We could have written a handler_sign_token_tx but in our example token TX are very
-            // simple so we just reuse handler_sign_tx + a boolean.
-            return handler_sign_tx(&buf,
-                                   cmd->p1,
-                                   (bool) (cmd->p2 & P2_MORE),
-                                   cmd->ins == SIGN_TOKEN_TX);
+            return handler_sign_tx(&buf, cmd->ins == SIGN_TOKEN_TX);
+        }
 
         case PROVIDE_TOKEN_INFO:
             if (cmd->p1 != 0 || cmd->p2 != 0) {
