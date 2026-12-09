@@ -1,0 +1,7 @@
+# Application defines for CMake-only app (mirrors CMakeLists.txt & ledger_app.toml).
+APPNAME="Boilerplate"
+APPVERSION="2.6.0"
+MAJOR_VERSION=2
+MINOR_VERSION=6
+APP_METADATA_AUTHOR="Ledger"
+APP_METADATA_COPYRIGHT="(c) 2026 Ledger SAS"

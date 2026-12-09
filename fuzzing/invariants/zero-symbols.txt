@@ -1,0 +1,16 @@
+# Boilerplate zero-symbols: globals Absolution must keep zeroed so every input
+# starts from boot state. See the "Invariants" page of the SDK Fuzzing docs.
+
+# Session and chunk reassembly state
+G_context
+G_chunks@dispatcher.c
+g_dynamic_token_info
+
+# UI static buffers (display formatting, not protocol logic)
+g_address@nbgl_display_address.c
+g_address@nbgl_display_transaction.c
+g_amount@nbgl_display_transaction.c
+pairs@nbgl_display_transaction.c
+pairList@nbgl_display_transaction.c
+initSettingPage@menu_nbgl.c
+switches@menu_nbgl.c

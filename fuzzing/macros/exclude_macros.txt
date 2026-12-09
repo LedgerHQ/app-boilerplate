@@ -1,0 +1,8 @@
+# Override SDK fallback defaults from ${BOLOS_SDK}/fuzzing/macros/Makefile.
+APPNAME="Fuzzing"
+APPVERSION="1.0.0"
+MAJOR_VERSION=1
+MINOR_VERSION=0
+
+# The application's CMake configuration does not enable NFC.
+HAVE_NFC

@@ -1,86 +1,53 @@
-# Fuzzing on transaction parser
+# Boilerplate Fuzzing
 
-## Fuzzing
+`fuzz_app` fuzzes the whole app on the SDK fuzzing framework (`LedgerHarness`,
+see `$BOLOS_SDK/fuzzing/doc/`). One input is a session of APDUs run through the
+production `apdu_dispatcher()`:
 
-Fuzzing allows us to test how a program behaves when provided with invalid, unexpected, or random data as input.
-
-In the case of `app-boilerplate` we want to test the code that is responsible for parsing the transaction data,
-which is `transaction_deserialize()`.
-To test `transaction_deserialize()`, our fuzz target, `fuzz_tx_parser.c`,
-needs to implement `int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)`,
-which provides an array of random bytes that can be used to simulate a serialized transaction.
-If the application crashes, or a [sanitizer](https://github.com/google/sanitizers) detects any kind of
-access violation, the fuzzing process is stopped, a report regarding the vulnerability is shown,
-and the input that triggered the bug is written to disk under the name `crash-*`.
-The vulnerable input file created can be passed as an argument to the fuzzer to triage the issue.
-
-> **Note**: Usually we want to write a separate fuzz target for each functionality.
-
-## Manual usage based on Ledger container
-
-### Preparation
-
-The fuzzer can run from the docker `ledger-app-builder-legacy`. You can download it from the `ghcr.io` docker repository:
-
-```console
-sudo docker pull ghcr.io/ledgerhq/ledger-app-builder/ledger-app-builder-legacy:latest
+```text
+[ Absolution prefix ][ env 4 B ][ step ][ step ] ...   (at most 32 steps)
+step = [command][P1 index][P2 index][length][body]
 ```
 
-You can then enter this development environment by executing the following command from the repository root directory:
+`fuzz_tx_parser` still passes the input span directly to the transaction parser
+and exercises formatting on success. It does not go through the dispatcher's
+larger reassembly buffer.
 
-```console
-sudo docker run --rm -ti --user "$(id -u):$(id -g)" -v "$(realpath .):/app" ghcr.io/ledgerhq/ledger-app-builder/ledger-app-builder-legacy:latest
-```
+**This folder is the reference template for C apps.** Copy `fuzzing/` into your
+app and adapt the files below:
 
-### Compilation
+| File | Purpose |
+| ---- | ------- |
+| `fuzz-manifest.toml` | commands, TLV grammars, target, seeds, dictionary |
+| `CMakeLists.txt` / `CMakePresets.json` | build through `ledger_harness_add_app()` |
+| `harness/fuzz_app.c` | `app_handle()` and `fuzz_app_reset()` |
+| `fuzz_tx_parser.c` | standalone parser and formatting target |
+| `mock/app_globals.c` | `G_context` and `N_storage_real`, owned by `src/app_main.c` on device |
+| `invariants/zero-symbols.txt` | app state held at zero so every input starts from boot |
+| `macros/add_macros.txt` / `exclude_macros.txt` | app defines for CMake-only apps without a root `Makefile` |
 
-Once in the container, go into the `fuzzing` folder to compile the fuzzer:
+## Build and self-test
 
-```console
+```bash
+export BOLOS_SDK=/path/to/ledger-secure-sdk
 cd fuzzing
-
-# cmake initialization
-cmake -DBOLOS_SDK=/opt/ledger-secure-sdk -DCMAKE_C_COMPILER=/usr/bin/clang -Bbuild -H.
-
-# Fuzzer compilation
-make -C build
+cmake --preset fuzz &&
+cmake --build --preset fuzz &&
+UBSAN_OPTIONS=halt_on_error=1 ctest --preset fuzz --output-on-failure
 ```
 
-### Run
+The SDK generates command seeds and replays the deterministic sessions in
+`[[targets.seeds.inputs]]`. The self-test verifies dispatch and coverage of the
+`must_reach` functions. `check_session_outcomes.py` also checks the APDU status
+words for the named sessions, including rejection and signing after dynamic
+token registration (with the SDK's host PKI mock). ClusterFuzzLite checks
+those same outcomes from its packaged seed corpus.
 
-```console
-./build/fuzz_tx_parser
-```
+Use an SDK containing the CMake-only macro fallback. The SDK reference
+profile is used instead of configuring the firmware build. Keep the app's
+macro override lists aligned with its root CMake configuration and metadata.
+For local Docker builds, `LEDGER_SDK_IMAGE` can select an app-builder image
+that contains the required Flex SDK.
 
-## Full usage based on `clusterfuzzlite` container
-
-Exactly the same context as the CI, directly using the `clusterfuzzlite` environment.
-
-More info can be found here:
-<https://google.github.io/clusterfuzzlite/>
-
-### Preparation
-
-The principle is to build the container, and run it to perform the fuzzing.
-
-> **Note**: The container contains a copy of the sources (they are not cloned),
-> which means the `docker build` command must be re-executed after each code modification.
-
-```console
-# Prepare directory tree
-mkdir fuzzing/{corpus,out}
-# Container generation
-docker build -t app-boilerplate --file .clusterfuzzlite/Dockerfile .
-```
-
-### Compilation
-
-```console
-docker run --rm --privileged -e FUZZING_LANGUAGE=c -v "$(realpath .)/fuzzing/out:/out" -ti app-boilerplate
-```
-
-### Run
-
-```console
-docker run --rm --privileged -e FUZZING_ENGINE=libfuzzer -e RUN_FUZZER_MODE=interactive -v "$(realpath .)/fuzzing/corpus:/tmp/fuzz_corpus" -v "$(realpath .)/fuzzing/out:/out" -ti gcr.io/oss-fuzz-base/base-runner run_fuzzer fuzz_tx_parser
-```
+See `$BOLOS_SDK/fuzzing/doc/` for running campaigns and ClusterFuzzLite CI.
+Do not use `--privileged` containers for host-side fuzzing.
