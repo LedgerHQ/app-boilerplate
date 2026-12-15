@@ -117,7 +117,10 @@ def fetch_latest_release(repo_slug: str, dest: Path, token: str | None) -> None:
         if a["name"].startswith(prefix) and a["name"].endswith(".elf")
     }
     if not elfs:
-        raise ValueError(f"no {prefix}<device>.elf asset in the latest release ({tag}) of {repo_slug}")
+        raise ValueError(
+            f"the latest release ({tag}) of {repo_slug} has no {prefix}<device>.elf file. If the repository "
+            f"publishes a '{RELEASE_TAG}' pre-release, set a use case that it provides in ledger_app.toml."
+        )
     fetched = f"release@{tag}"
     commit_file = dest / COMMIT_FILE
     if commit_file.exists() and commit_file.read_text() == fetched:
@@ -133,6 +136,15 @@ def fetch_latest_release(repo_slug: str, dest: Path, token: str | None) -> None:
     commit_file.write_text(fetched)
 
 
+def missing_pre_release_message(repo_slug: str) -> str:
+    return (
+        f"{repo_slug} has no '{RELEASE_TAG}' pre-release. Only Exchange publishes one. If this dependency is not "
+        f"Exchange, set use_case = \"{DEFAULT_USE_CASE}\" for it in ledger_app.toml to use its latest release. "
+        "If it is Exchange, the pre-release appears after the next push to its public master branch. "
+        "If the repository is private, set GH_TOKEN or run 'gh auth login'."
+    )
+
+
 def fetch(repo_slug: str, use_case: str, token: str | None) -> None:
     repo_name = repo_slug.rsplit("/", maxsplit=1)[-1]
     dest = BASE_DIR / ("main" if MAIN_APP_REPO.match(repo_name) else "libraries") / repo_name
@@ -142,11 +154,21 @@ def fetch(repo_slug: str, use_case: str, token: str | None) -> None:
     asset_name = f"{use_case}.zip"
 
     # The release tag points to the commit the binaries were built from.
-    commit = json.loads(github(f"repos/{repo_slug}/git/ref/tags/{RELEASE_TAG}", token))["object"]["sha"]
-    release = json.loads(github(f"repos/{repo_slug}/releases/tags/{RELEASE_TAG}", token))
+    try:
+        commit = json.loads(github(f"repos/{repo_slug}/git/ref/tags/{RELEASE_TAG}", token))["object"]["sha"]
+        release = json.loads(github(f"repos/{repo_slug}/releases/tags/{RELEASE_TAG}", token))
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        raise ValueError(missing_pre_release_message(repo_slug)) from error
     asset = next((a for a in release["assets"] if a["name"] == asset_name), None)
     if asset is None:
-        raise ValueError(f"asset {asset_name} not found in the '{RELEASE_TAG}' release of {repo_slug}")
+        available = ", ".join(sorted(a["name"].removesuffix(".zip") for a in release["assets"])) or "none"
+        raise ValueError(
+            f"the '{RELEASE_TAG}' pre-release of {repo_slug} has no {asset_name} (available use cases: {available}). "
+            f"If you need {use_case}, add it to use_cases in the publish_test_binaries.yml workflow of "
+            f"{repo_slug}. Else, set one of the available use cases in ledger_app.toml."
+        )
     fetched = f"{asset_name}@{commit}@{asset['id']}"
     commit_file = dest / COMMIT_FILE
     if commit_file.exists() and commit_file.read_text() == fetched:
