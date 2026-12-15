@@ -8,7 +8,7 @@ FROM gcr.io/oss-fuzz-base/base-builder:v1
 RUN pip3 install --break-system-packages --no-cache-dir 'pillow>=3.4.0'
 RUN apt-get update && apt-get install -y ninja-build libbsd-dev pkg-config
 
-COPY --from=app-builder /opt/flex-secure-sdk /ledger-secure-sdk
+COPY --from=app-builder /opt/ledger-secure-sdk /ledger-secure-sdk
 
 # Copy the project's source code.
 COPY . /app
