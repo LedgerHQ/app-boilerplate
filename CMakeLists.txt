@@ -19,7 +19,7 @@
 cmake_minimum_required(VERSION ${LEDGER_CMAKE_MINIMUM_VERSION})
 
 # Application version
-project(app-boilerplate VERSION 2.6.0 LANGUAGES C)
+project(app-boilerplate VERSION 2.6.1 LANGUAGES C)
 
 include($ENV{BOLOS_SDK}/cmake/LedgerApp.cmake)
 
@@ -29,6 +29,10 @@ ledger_app(
     ########################################
     # Application name
     NAME        "Boilerplate"
+
+    # Settings "Developer" line, and copyright holder ("(c) <year>" is prepended)
+    AUTHOR      "Ledger"
+    COPYRIGHT   "Ledger SAS"
 
     # Application variants, selected with -DCOIN=<variant>
     VARIANT_PARAM COIN
