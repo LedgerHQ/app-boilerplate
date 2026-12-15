@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Fetch the applications needed by the swap tests (Exchange as main app, Ethereum as library).
 
-Each dependency listed in `[pytest.swap.dependencies]` of `ledger_app.toml` publishes a rolling
-GitHub pre-release tagged `test-binaries`. It holds one zip per use case (`<use_case>.zip`) with the
-`build/<device>/bin/app.elf` files of all devices. The zip is extracted where ragger expects it:
-`.test_dependencies/main/<repo>/` for Exchange, `.test_dependencies/libraries/<repo>/` otherwise.
+The `use_case` of each dependency listed in `[pytest.swap.dependencies]` of `ledger_app.toml`
+selects where its binaries come from:
+- `default`: the latest release of the repository, with one `app-<tag>-<device>.elf` per device.
+- any other use case: the rolling GitHub pre-release tagged `test-binaries`. It holds one zip per
+  use case (`<use_case>.zip`) with the `build/<device>/bin/app.elf` files of all devices.
+The binaries are put where ragger expects them: `.test_dependencies/main/<repo>/` for Exchange,
+`.test_dependencies/libraries/<repo>/` otherwise.
 
 Nothing is built. It needs Python 3.11 or newer and the standard library only: it runs on the host or
 inside the Docker image.
@@ -28,6 +31,7 @@ from pathlib import Path
 import tomllib
 
 RELEASE_TAG = "test-binaries"
+DEFAULT_USE_CASE = "default"
 MAIN_APP_REPO = re.compile(r"^app-exchange(-dev)?$")
 
 APP_DIR = Path(__file__).parent.parent.parent.resolve()
@@ -81,24 +85,60 @@ def read_dependencies() -> list[tuple[str, str]]:
     ]
 
 
-def extract(content: bytes, dest: Path) -> None:
-    """Extract the zip in a temporary directory, then replace `dest`, so no stale file remains."""
+def write_files(files: dict[str, bytes], dest: Path) -> None:
+    """Write the files in a temporary directory, then replace `dest`, so no stale file remains."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=f".{dest.name}-") as tmp:
         staging = Path(tmp) / "content"
-        with zipfile.ZipFile(BytesIO(content)) as archive:
-            for name in archive.namelist():
-                if not (staging / name).resolve().is_relative_to(staging.resolve()):
-                    raise ValueError(f"Unsafe path in zip: {name}")
-            archive.extractall(staging)
+        for name, data in files.items():
+            path = staging / name
+            if not path.resolve().is_relative_to(staging.resolve()):
+                raise ValueError(f"Unsafe path: {name}")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
         if dest.exists():
             shutil.rmtree(dest)
         staging.rename(dest)
 
 
+def extract(content: bytes, dest: Path) -> None:
+    with zipfile.ZipFile(BytesIO(content)) as archive:
+        write_files({name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}, dest)
+
+
+def fetch_latest_release(repo_slug: str, dest: Path, token: str | None) -> None:
+    """Download the `app-<tag>-<device>.elf` files of the latest release to `build/<device>/bin/app.elf`."""
+    release = json.loads(github(f"repos/{repo_slug}/releases/latest", token))
+    tag = release["tag_name"]
+    prefix = f"app-{tag}-"
+    elfs = {
+        a["name"].removeprefix(prefix).removesuffix(".elf"): a["id"]
+        for a in release["assets"]
+        if a["name"].startswith(prefix) and a["name"].endswith(".elf")
+    }
+    if not elfs:
+        raise ValueError(f"no {prefix}<device>.elf asset in the latest release ({tag}) of {repo_slug}")
+    fetched = f"release@{tag}"
+    commit_file = dest / COMMIT_FILE
+    if commit_file.exists() and commit_file.read_text() == fetched:
+        print(f"{repo_slug}: release {tag} is up to date")
+        return
+
+    print(f"{repo_slug}: downloading release {tag} ({', '.join(sorted(elfs))}) into {dest.relative_to(APP_DIR)}")
+    files = {
+        f"build/{device}/bin/app.elf": github(f"repos/{repo_slug}/releases/assets/{asset_id}", token, "application/octet-stream")
+        for device, asset_id in elfs.items()
+    }
+    write_files(files, dest)
+    commit_file.write_text(fetched)
+
+
 def fetch(repo_slug: str, use_case: str, token: str | None) -> None:
     repo_name = repo_slug.rsplit("/", maxsplit=1)[-1]
     dest = BASE_DIR / ("main" if MAIN_APP_REPO.match(repo_name) else "libraries") / repo_name
+    if use_case == DEFAULT_USE_CASE:
+        fetch_latest_release(repo_slug, dest, token)
+        return
     asset_name = f"{use_case}.zip"
 
     # The release tag points to the commit the binaries were built from.

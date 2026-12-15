@@ -31,8 +31,10 @@ Build your application in the **Ledger docker** environment.
 ### Fetch the Exchange and Ethereum applications
 
 Execute the fetch script in your **native** (host) environment or in the **Ledger docker** environment.
-It downloads the prebuilt test binaries of the applications listed in `ledger_app.toml` (`[pytest.swap.dependencies]`)
+It downloads the prebuilt binaries of the applications listed in `ledger_app.toml` (`[pytest.swap.dependencies]`)
 and puts them in `.test_dependencies/`. Nothing is compiled.
+A dependency with `use_case = "default"` comes from the latest release of its repository.
+Any other use case comes from the `<use_case>.zip` asset of the `test-binaries` pre-release.
 
 ```sh
 python tests/swap/helper_tool_fetch_dependencies.py
