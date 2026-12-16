@@ -9,8 +9,7 @@ selects where its binaries come from:
 The binaries are put where ragger expects them: `.test_dependencies/main/<repo>/` for Exchange,
 `.test_dependencies/libraries/<repo>/` otherwise.
 
-Nothing is built. It needs Python 3.11 or newer and the standard library only: it runs on the host or
-inside the Docker image.
+Nothing is built. It reads `ledger_app.toml` with `ledgered`, installed by `tests/swap/requirements.txt`.
 For private repositories, set GH_TOKEN (or GITHUB_TOKEN), or log in with `gh auth login`.
 """
 
@@ -28,7 +27,8 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-import tomllib
+from ledgered.manifest import Manifest
+
 
 RELEASE_TAG = "test-binaries"
 DEFAULT_USE_CASE = "default"
@@ -75,13 +75,12 @@ def github(api_path: str, token: str | None, accept: str = "application/vnd.gith
 
 def read_dependencies() -> list[tuple[str, str]]:
     """Return the (repository slug, use case) of the swap dependencies of ledger_app.toml."""
-    with open(APP_DIR / "ledger_app.toml", "rb") as f:
-        manifest = tomllib.load(f)
-    deps = manifest["pytest"]["swap"]["dependencies"]
+    manifest = Manifest.from_path(APP_DIR / "ledger_app.toml")
+    swap = next(tests for tests in manifest.pytests if getattr(tests, "key", None) == "swap")
     return [
-        ("/".join(dep["url"].removesuffix(".git").split("/")[-2:]), dep["use_case"])
-        for group in deps.values()
-        for dep in group
+        ("/".join(dep.url.removesuffix(".git").split("/")[-2:]), dep.use_case)
+        for group in (swap.dependencies or {}).values()
+        for dep in group.dependencies
     ]
 
 

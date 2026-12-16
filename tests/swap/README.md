@@ -36,6 +36,8 @@ and puts them in `.test_dependencies/`. Nothing is compiled.
 A dependency with `use_case = "default"` comes from the latest release of its repository.
 Any other use case comes from the `<use_case>.zip` asset of the `test-binaries` pre-release.
 
+The script reads `ledger_app.toml` with `ledgered`: install the python dependencies first (see below).
+
 ```sh
 python tests/swap/helper_tool_fetch_dependencies.py
 ```
