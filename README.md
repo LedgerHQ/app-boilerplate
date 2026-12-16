@@ -94,7 +94,7 @@ cmake --preset nanos2 -DDEBUG=1  # configure, optionally with PRINTF
 cmake --build build/nanos2       # build into build/nanos2/bin/
 ```
 
-The device is selected by the preset name, one of `nanox`, `nanos2`, `stax`, `flex` and `apex_p`.
+The device is selected by the preset name, one of `nanox`, `nanos2`, `stax`, `flex`, `apex_p` and `apollo`.
 The binaries are written to `build/<device>/bin/`.
 
 ### Loading on a physical device
