@@ -27,7 +27,7 @@ void app_quit(void);
 // Glyph symbols referenced by menu_nbgl.c (through display.h). Which concrete
 // symbol the UI uses depends on the active device target, so mirror the same
 // selection as src/ui/display.h here.
-#if defined(TARGET_STAX) || defined(TARGET_FLEX)
+#if defined(TARGET_STAX) || defined(TARGET_FLEX) || defined(TARGET_APOLLO)
 const nbgl_icon_details_t C_app_boilerplate_64px = {0};
 const nbgl_icon_details_t C_Warning_64px = {0};
 #elif defined(TARGET_APEX_P)
