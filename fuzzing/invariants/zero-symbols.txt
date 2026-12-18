@@ -1,0 +1,23 @@
+# Boilerplate zero-symbols: globals Absolution must keep zeroed so every input
+# starts from boot state. See the "Invariants" page of the SDK Fuzzing docs.
+
+# Session and chunk reassembly state
+G_context
+G_chunks@dispatcher.c
+g_dynamic_token_info
+
+# Standalone APDU session: Exchange does not enter library_main() here,
+# so G_swap_signing_return_value_address is NULL.
+G_called_from_swap
+G_swap_response_ready
+G_swap_signing_return_value_address
+G_swap_validated@handle_swap_sign_transaction.c
+
+# UI static buffers (display formatting, not protocol logic)
+g_address@nbgl_display_address.c
+g_address@nbgl_display_transaction.c
+g_amount@nbgl_display_transaction.c
+pairs@nbgl_display_transaction.c
+pairList@nbgl_display_transaction.c
+initSettingPage@menu_nbgl.c
+switches@menu_nbgl.c

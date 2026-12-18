@@ -1,0 +1,163 @@
+# Boilerplate app fuzz manifest. Schema and field meanings: see the "Manifest"
+# page of the SDK Fuzzing Framework docs ($BOLOS_SDK/fuzzing/doc/manifest.dox).
+
+harness_version = "1"
+
+[coverage]
+exclude_regexes = [
+    '.*ledger-secure-sdk.*',
+    '.*fuzzing/mock/.*',
+    '.*fuzzing/harness/.*',
+    '.*_ledger_harness/.*',
+    '.*fuzzer\.c',
+    '.*src/app_main\.c',
+    '.*src/ui/menu_nbgl\.c',
+]
+
+[harness]
+cla = 0xE0
+
+# ── Commands ────────────────────────────────────────────────────────────────
+[[commands]]
+name = "GET_VERSION"
+ins = 0x03
+p1 = [0x00]
+p2 = [0x00]
+
+[[commands]]
+name = "GET_APP_NAME"
+ins = 0x04
+p1 = [0x00]
+p2 = [0x00]
+
+[[commands]]
+name = "GET_PUBLIC_KEY"
+ins = 0x05
+p1 = [0x00, 0x01]
+p2 = [0x00]
+
+[[commands]]
+name = "SIGN_TX"
+ins = 0x06
+p1 = [0x00, 0x01]      # P1_START = 0x00, continuation != 0x00
+p2 = [0x00, 0x80]      # P2_LAST = 0x00, P2_MORE = 0x80
+weight = 3
+
+[[commands]]
+name = "SIGN_TOKEN_TX"
+ins = 0x07
+p1 = [0x00, 0x01]
+p2 = [0x00, 0x80]
+weight = 2
+
+[[commands]]
+name = "PROVIDE_TOKEN_INFO"
+ins = 0x22
+p1 = [0x00]
+p2 = [0x00]
+tlv = "dynamic_descriptor"
+
+# ── TLV grammar for CAL dynamic token descriptors ───────────────────────────
+[tlv.dynamic_descriptor]
+tags = [
+    [0x01, 1, 1],    # STRUCT_TYPE
+    [0x02, 1, 1],    # STRUCT_VERSION
+    [0x03, 1, 4],    # COIN_TYPE
+    [0x04, 1, 32],   # APPLICATION_NAME
+    [0x05, 1, 50],   # TICKER
+    [0x06, 1, 1],    # MAGNITUDE
+    [0x07, 1, 64],   # TUID (nested sub-TLV)
+    [0x08, 64, 72],  # SIGNATURE
+]
+nested = [0x07]
+
+# ── fuzz_app: the whole app, one session of APDUs per input ─────────────────
+[[targets]]
+fuzzer = "fuzz_app"
+must_reach = [
+    "handler_get_version",
+    "handler_get_app_name",
+    "handler_get_public_key",
+    "handler_sign_tx",
+    "handler_provide_token_info",
+    "transaction_deserialize",
+    "ui_display_blind_signed_transaction",
+    "helper_send_response_sig",
+    "set_token_info",
+]
+key_files = [
+    "src/apdu/dispatcher.c",
+    "src/handler/get_version.c",
+    "src/handler/get_app_name.c",
+    "src/handler/get_public_key.c",
+    "src/handler/sign_tx.c",
+    "src/handler/provide_token_info.c",
+    "src/transaction/deserialize.c",
+    "src/transaction/serialize.c",
+    "src/transaction/utils.c",
+    "src/token/dynamic_token_info.c",
+    "src/token/token_db.c",
+    "src/address.c",
+]
+
+# Deterministic sessions covering every command and signing flow.
+[[targets.seeds.inputs]]
+name = "basic_queries"
+steps = [
+    { cmd = "GET_VERSION" },
+    { cmd = "GET_APP_NAME" },
+    { cmd = "GET_PUBLIC_KEY", p1 = 0x00, body = "058000002c80000001800000000000000000000000" },
+    { cmd = "GET_PUBLIC_KEY", p1 = 0x01, body = "058000002c80000001800000000000000000000000" },
+]
+
+[[targets.seeds.inputs]]
+name = "sign_tx_approved"
+steps = [
+    { cmd = "SIGN_TX", p1 = 0x00, p2 = 0x00, body = "058000002c800000018000000000000000000000000000000000000001de0b295669a9fd93d5f28d9ec85e40f4cb697bae00000000000003e80568656c6c6f" },
+]
+
+[[targets.seeds.inputs]]
+name = "sign_tx_chunked_blind_sign"
+steps = [
+    { cmd = "SIGN_TX", p1 = 0x00, p2 = 0x80, body = "058000002c800000018000000000000000000000000000000000000001de0b295669a9fd93d5f28d9ec85e40f4cb697bae" },
+    { cmd = "SIGN_TX", p1 = 0x01, p2 = 0x00, body = "00000000000003e80a426c696e642d7369676e" },
+]
+
+[[targets.seeds.inputs]]
+name = "sign_tx_rejected"
+env = { ui_reject = true }
+steps = [
+    { cmd = "SIGN_TX", p1 = 0x00, p2 = 0x00, body = "058000002c800000018000000000000000000000000000000000000001de0b295669a9fd93d5f28d9ec85e40f4cb697bae00000000000003e80568656c6c6f" },
+]
+
+[[targets.seeds.inputs]]
+name = "sign_token_tx_hardcoded"
+steps = [
+    { cmd = "SIGN_TOKEN_TX", p1 = 0x00, p2 = 0x00, body = "058000002c800000018000000000000000000000000000000000000001de0b295669a9fd93d5f28d9ec85e40f4cb697bae0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000e8d4a510000455534443" },
+]
+
+[[targets.seeds.inputs]]
+name = "provide_token_info_and_sign"
+steps = [
+    # The signature is a test value; LedgerHarness mocks the PKI verdict.
+    { cmd = "PROVIDE_TOKEN_INFO", body = "010190020101030400008001040b426f696c6572706c617465050343414c06010607221020cafebabedeadbeefcafebabedeadbeefcafebabedeadbeefcafebabedeadbeef084630440220111111111111111111111111111111111111111111111111111111111111111102202222222222222222222222222222222222222222222222222222222222222222" },
+    { cmd = "SIGN_TOKEN_TX", p1 = 0x00, p2 = 0x00, body = "058000002c800000018000000000000000000000000000000000000001de0b295669a9fd93d5f28d9ec85e40f4cb697baecafebabedeadbeefcafebabedeadbeefcafebabedeadbeefcafebabedeadbeef00000000000f42400343414c" },
+]
+
+[targets.dictionary]
+tokens = [
+    { name = "blind_sign_memo", value = "Blind-sign" },
+    { name = "app_name", value = "Boilerplate" },
+    { name = "bip32_boilerplate", value = "\\x05\\x80\\x00\\x00\\x2C\\x80\\x00\\x00\\x01\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00" },
+]
+
+[[targets]]
+fuzzer = "fuzz_tx_parser"
+sequence = false
+harness = "fuzz_tx_parser.c"
+key_files = ["src/transaction/deserialize.c", "src/transaction/utils.c"]
+must_reach = ["transaction_deserialize", "transaction_utils_format_memo"]
+
+[targets.seeds.custom]
+enabled = true
+script = "scripts/seed_tx_parser.py"
